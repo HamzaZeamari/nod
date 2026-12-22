@@ -1,6 +1,7 @@
 import { lazy, Suspense, useState, useEffect, useRef, type ReactNode } from 'react';
 import type { Task } from '../../shared/contracts';
 import { botInstructionsLimit, botNameLimit, type BotOpenSource } from '../../shared/bot-profile';
+import { botAutonomyModes, type BotAutonomy } from '../../shared/bots';
 import { defaultBotClayAvatar, parseClayAvatar } from '../../shared/clay-avatar';
 import { api, errorMessage } from '../lib/api';
 import { botsChanged, toast, type Bot } from '../lib/bots';
@@ -21,6 +22,7 @@ import {
   Notice,
 } from '../ui/ui';
 import { Tabs } from '../ui/tabs';
+import Select from '../ui/select';
 import { PanelWork, type WorkView } from './bot-work';
 import { RemoveBotDialog } from './remove-bot-dialog';
 import './bot-settings.css';
@@ -537,6 +539,53 @@ function NameField({ bot }: { bot: Bot }) {
   );
 }
 
+const autonomyCopy: Record<BotAutonomy, { label: string; detail: string }> = {
+  ask: {
+    label: 'Ask first',
+    detail:
+      'Reads and drafts can run. Other actions wait for your yes unless your words or rules cover them.',
+  },
+  auto_reversible: {
+    label: 'Auto reversible',
+    detail:
+      'Drafts, files, notes, searches and organization can run, including on a schedule. Sends, payments, deletions, and rule or limit changes still wait for you.',
+  },
+  full: {
+    label: 'Full',
+    detail:
+      'Requested and scheduled work can finish routine writes. Payments, deletions, rule or limit changes, bug reports, and any ask-first or never rule still wait for you.',
+  },
+};
+
+function AutonomyRow({ bot }: { bot: Bot }) {
+  const [busy, setBusy] = useState(false);
+  const mode = bot.autonomy ?? 'ask';
+  return (
+    <div className="panel-row">
+      <div className="panel-row-head panel-row-still panel-autonomy">
+        <span>Autonomy</span>
+        <Select
+          aria-label="Autonomy"
+          value={mode}
+          disabled={busy}
+          options={botAutonomyModes.map((value) => ({
+            value,
+            label: autonomyCopy[value].label,
+          }))}
+          onValueChange={(next) => {
+            if (next === mode) return;
+            setBusy(true);
+            void changeBot(bot.id, { autonomy: next })
+              .catch((cause) => toast(errorMessage(cause)))
+              .finally(() => setBusy(false));
+          }}
+        />
+      </div>
+      <p className="panel-autonomy-detail">{autonomyCopy[mode].detail}</p>
+    </div>
+  );
+}
+
 function InstructionsRow({ bot }: { bot: Bot }) {
   const [editing, setEditing] = useState(false);
   const text = bot.instructions.trim();
@@ -723,6 +772,7 @@ export function BotPanelContent({
                   </Suspense>
                 </div>
               </div>
+              <AutonomyRow key={`${bot.id}-autonomy`} bot={bot} />
               <div className="panel-row">
                 <InstructionsRow key={bot.id} bot={bot} />
               </div>

@@ -2853,10 +2853,10 @@ test('browser_run executes multi-step scripts with isolation, Trust checks, diff
       await assert.rejects(
         call(tools, 'browser_run', {
           code: `
-            await Promise.all(Array.from({ length: 25 }, () => page.scroll('down')));
+            await Promise.all(Array.from({ length: 45 }, () => page.scroll('down')));
           `,
         }),
-        /20-action limit/,
+        /40-action limit/,
       );
 
       await assert.rejects(

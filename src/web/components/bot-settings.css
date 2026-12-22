@@ -195,6 +195,16 @@ button.panel-row-head {
   flex: none;
   color: var(--color-text-tertiary);
 }
+.panel-autonomy {
+  justify-content: space-between;
+}
+.panel-autonomy-detail {
+  margin: 0;
+  padding: 0 14px 12px;
+  color: var(--color-text-tertiary);
+  font-size: 12.5px;
+  line-height: 1.4;
+}
 .instructions-dialog {
   max-width: 520px;
   padding: 24px;

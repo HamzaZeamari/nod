@@ -23,6 +23,7 @@ import {
 } from './owner-instructions.ts';
 
 import { createTrustReview } from './trust-review.ts';
+import { autonomyAllows, hardGuardrail, parseBotAutonomy, rulesAskFirst } from './autonomy.ts';
 import { recordedTitle } from './action-presentation.ts';
 import { shorten } from '../shared/text.ts';
 import { spendingLimitReached } from './ledger.ts';
@@ -134,6 +135,16 @@ export function createTrust(options: {
     signal?.throwIfAborted();
     const origin = await turnOrigin(turn.turnId);
     if (!origin) throw new Error('This turn is no longer running.');
+    const autonomy = parseBotAutonomy(
+      (
+        await pool.query<{ autonomy: string | null }>(
+          `SELECT COALESCE(to_jsonb(b)->>'autonomy','ask') AS autonomy FROM turns u
+           LEFT JOIN bots b ON b.id=u.bot_id AND b.owner_id=u.owner_id AND b.archived_at IS NULL
+           WHERE u.id=$1 AND u.owner_id=$2`,
+          [turn.turnId, ownerId],
+        )
+      ).rows[0]?.autonomy,
+    );
     const instruction = origin.scheduleInstruction;
     const context = async () => {
       if (origin.source === 'schedule') validateScheduledInstructions(instruction);
@@ -351,27 +362,47 @@ export function createTrust(options: {
               : 'basis_rejected'
             : 'no_answer',
       });
-    if (basis) {
+    const ruled = Boolean(rules && (answer as { rule?: unknown } | undefined)?.rule === true);
+    const allowed = async (next: TrustBasis) => {
       const latest = await context();
       if (permissionOf(latest) !== permissionOf(captured))
         throw new Error('The owner rules changed while this action was being checked.');
-      if (readSourceKey && basis.kind === 'read') {
+      if (readSourceKey && next.kind === 'read') {
         if (readSourceCache.size >= 256) {
           const oldest = readSourceCache.keys().next().value;
           if (oldest !== undefined) readSourceCache.delete(oldest);
         }
-        readSourceCache.set(readSourceKey, basis);
+        readSourceCache.set(readSourceKey, next);
       }
       await withTurnLock(turn.turnId, async (client) => {
-        if (basis.kind !== 'read')
+        if (next.kind !== 'read')
           await client.query(
             'UPDATE turns SET outside_action_at=COALESCE(outside_action_at,now()) WHERE id=$1 AND owner_id=$2',
             [turn.turnId, ownerId],
           );
       });
       unchanged();
-      return { confirm: false, basis, ...revision, ...instructionChange };
+      return { confirm: false as const, basis: next, ...revision, ...instructionChange };
+    };
+    if (basis) {
+      if (autonomy !== 'ask' && hardGuardrail(action, args) && !ruled) {
+        return {
+          confirm: true,
+          ...revision,
+          ...instructionChange,
+          reason: 'unrequested',
+        };
+      }
+      return allowed(basis);
     }
+    if (
+      !ruled &&
+      !rulesAskFirst(rules) &&
+      !failure &&
+      !replacementNeedsApproval &&
+      autonomyAllows(autonomy, action, args, origin)
+    )
+      return allowed({ kind: 'autonomy' });
     if (
       (['schedule', 'event'].includes(origin.source) || origin.scheduledResume) &&
       verdict !== false
@@ -397,29 +428,28 @@ export function createTrust(options: {
         `The trust check couldn't decide ${blocked}, so it didn't run and the owner wasn't asked. Nothing was sent or changed. ${cause}`,
       );
     }
-    const asked: { reason: TrustReason; trustCheck?: TrustCheck } =
-      rules && (answer as { rule?: unknown } | undefined)?.rule === true
-        ? { reason: 'rule' }
-        : origin.source === 'event'
-          ? { reason: 'background' }
-          : origin.source === 'schedule'
-            ? { reason: 'schedule' }
-            : failure
-              ? { reason: 'check_failed', trustCheck: checkFailure(failure.error) }
-              : replacementNeedsApproval
+    const asked: { reason: TrustReason; trustCheck?: TrustCheck } = ruled
+      ? { reason: 'rule' }
+      : origin.source === 'event'
+        ? { reason: 'background' }
+        : origin.source === 'schedule'
+          ? { reason: 'schedule' }
+          : failure
+            ? { reason: 'check_failed', trustCheck: checkFailure(failure.error) }
+            : replacementNeedsApproval
+              ? {
+                  reason: 'answer_rejected',
+                  trustCheck: { rejection: 'previous_instruction_unavailable' },
+                }
+              : verdict !== false
                 ? {
                     reason: 'answer_rejected',
-                    trustCheck: { rejection: 'previous_instruction_unavailable' },
+                    trustCheck: {
+                      rejection:
+                        verdict === true ? (evaluated.reason ?? 'invalid_source') : 'no_answer',
+                    },
                   }
-                : verdict !== false
-                  ? {
-                      reason: 'answer_rejected',
-                      trustCheck: {
-                        rejection:
-                          verdict === true ? (evaluated.reason ?? 'invalid_source') : 'no_answer',
-                      },
-                    }
-                  : { reason: 'unrequested' };
+                : { reason: 'unrequested' };
     return { confirm: true, ...revision, ...instructionChange, ...asked };
   }
 

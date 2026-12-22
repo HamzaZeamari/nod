@@ -145,6 +145,7 @@ import { createApprovals, turnOrigin, turnStartedSideEffect } from './approvals.
 import { createCommunication, publicText } from './communication.ts';
 import { logFailure } from './failure-log.ts';
 import { askedBecause, createTrust } from './trust.ts';
+import { stepLimit } from './autonomy.ts';
 import { untrustedBlock } from '../shared/untrusted.ts';
 import { createProactivity } from './proactivity.ts';
 import {
@@ -1132,6 +1133,8 @@ async function initializeApplication(
     adapters.imageCurator && createImageAnalysis(ledger.curator(adapters.imageCurator));
   const runtime = createAgentRuntime({
     agent: ledger.agent(adapters.agent),
+    browserMaxSteps: stepLimit(process.env.NOD_BROWSER_MAX_STEPS, 40, 1, 80),
+    maxChildSteps: stepLimit(process.env.NOD_MAX_CHILD_STEPS, 15, 1, 40),
     withExecution: ledger.withExecution,
     prepareMemory: (context, execution, canContinue) =>
       ledger.withExecution(execution, () => memoryRecall.prepare(context, canContinue)),

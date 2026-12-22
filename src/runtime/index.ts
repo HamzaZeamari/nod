@@ -228,7 +228,7 @@ function withNote(output: unknown, note: string) {
     ? { ...output, note }
     : { result: output, note };
 }
-const maxChildSteps = 6;
+const defaultMaxChildSteps = 15;
 const childTimeoutMs = 45_000;
 const inlineChars = 40_000;
 const imageBudget = 16 * 1024 * 1024;
@@ -449,8 +449,12 @@ export function createAgentRuntime(dependencies: {
     signal: AbortSignal,
     execution: ExecutionScope & { onEvent(event: AgentEvent): void },
   ): Promise<string | undefined>;
+  browserMaxSteps?: number;
+  maxChildSteps?: number;
 }) {
   const { agent, computer, skills } = dependencies;
+  const browserMaxSteps = dependencies.browserMaxSteps ?? 40;
+  const maxChildSteps = dependencies.maxChildSteps ?? defaultMaxChildSteps;
   const activeTurns = new Map<string, { abort(): void; done: Promise<void> }>();
   const sentMemory: SentMemoryStore = new Map();
   let disposed = false;
@@ -1233,7 +1237,13 @@ export function createAgentRuntime(dependencies: {
         };
       const bind = (turn: Turn, take: () => Promise<unknown>, tracker = progress): AgentTool[] =>
         [
-          ...nodTools(turn, skills, dependencies.documentation, dependencies.flights),
+          ...nodTools(
+            turn,
+            skills,
+            dependencies.documentation,
+            dependencies.flights,
+            browserMaxSteps,
+          ),
           ...connections,
         ]
           .filter(
@@ -1365,6 +1375,7 @@ export function createAgentRuntime(dependencies: {
               context.taskContext,
               context.background,
               compact,
+              context.bot?.autonomy,
             );
       const system = instructions(false);
       const owner = ownerContext(context, catalog);

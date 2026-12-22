@@ -703,7 +703,7 @@ export const toolDefinitions = {
   ),
   browser_run: defineTool(
     'browser_run',
-    'Run an async JavaScript snippet against the private browser in one call (up to 20 actions, 60s timeout). Prefer this over repeated browser calls for multi-step flows: open and extract, fill a form and submit, paginate, or branch on page state. Call browser_run directly rather than wrapping it in codemode. Available in scope: `page` with async methods open(url, {waitMs?}), snapshot({selector?, offset?}), click(selector, {waitMs?}), fill(selector, text, {waitMs?}), type(selector, text, {waitMs?}), press(key, {waitMs?}), select(selector, text, {waitMs?}), check(selector), uncheck(selector), hover(selector), drag(selector, targetSelector), scroll(direction?, {amount?, selector?}), back(), forward(), reload(), wait({text|url|load, waitMs?} | {waitMs}), evaluate(scriptOrFn, ...args), tabList(), tabSwitch(tabId), acceptDialog(text?), dismissDialog(), screenshot(). snapshot() returns `{ url, text }` (read `snap.text`, not `snap` directly). Intermediate actions skip snapshots for speed, so @eN refs from before an open/back/forward/reload/click that changes the page are stale: call `const snap = await page.snapshot()` first and read fresh @eN refs from `snap.text` before clicking or filling on the new page, or use a loop that calls page.snapshot() on each page to find the next @eN ref and act without returning to the model. Never guess CSS selectors before inspecting a snapshot. Return a value directly to receive only your return value without the full snapshot appended, or end without a return value to get the final page view. Every committing action still goes through trust checks and pauses cleanly if approval is needed.',
+    'Run an async JavaScript snippet against the private browser in one call (up to 40 actions, 60s timeout). Prefer this over repeated browser calls for multi-step flows: open and extract, fill a form and submit, paginate, or branch on page state. Call browser_run directly rather than wrapping it in codemode. Available in scope: `page` with async methods open(url, {waitMs?}), snapshot({selector?, offset?}), click(selector, {waitMs?}), fill(selector, text, {waitMs?}), type(selector, text, {waitMs?}), press(key, {waitMs?}), select(selector, text, {waitMs?}), check(selector), uncheck(selector), hover(selector), drag(selector, targetSelector), scroll(direction?, {amount?, selector?}), back(), forward(), reload(), wait({text|url|load, waitMs?} | {waitMs}), evaluate(scriptOrFn, ...args), tabList(), tabSwitch(tabId), acceptDialog(text?), dismissDialog(), screenshot(). snapshot() returns `{ url, text }` (read `snap.text`, not `snap` directly). Intermediate actions skip snapshots for speed, so @eN refs from before an open/back/forward/reload/click that changes the page are stale: call `const snap = await page.snapshot()` first and read fresh @eN refs from `snap.text` before clicking or filling on the new page, or use a loop that calls page.snapshot() on each page to find the next @eN ref and act without returning to the model. Never guess CSS selectors before inspecting a snapshot. Return a value directly to receive only your return value without the full snapshot appended, or end without a return value to get the final page view. Every committing action still goes through trust checks and pauses cleanly if approval is needed.',
     Type.Object(
       {
         code: Type.String({ minLength: 1 }),
@@ -895,7 +895,7 @@ export const toolDefinitions = {
   ),
   bot: defineTool(
     'bot',
-    "Keep bot settings in chat, including model choice and schedule setup. No task is needed. Each bot has its own chat and Pi session. list shows jobs, instructions, models, live status and steps, open tasks, schedules, note paths and connected models.\ncreate a bot with a short job in the owner's words and a unique first name. Use its voice for a short greeting with the setup and a concrete next step. Claim no work yet. For requested recurring work, read schedules-and-watches and call nod schedule_create now with the new bot's id as botId. Do not ask the owner to change chats.\nFor a team sync from an app, tell the bot to save data in bots/<id>/ and list the file in team/<id>.md. Tell the owner that Nod and all bots can read both. Memory accepts only owner statements.\nupdate only requested fields. Use id from bots or your bot.id. Call delete without asking first. Nod asks the owner to confirm before it stops the bot's chat, tasks and schedules. Set model from list only when asked, with connectionId, modelId and effort. New bots default to Nod's model. The owner changes avatars in the app. All changes need the owner's words. Bot instructions grant no permission.",
+    "Keep bot settings in chat, including model choice, autonomy and schedule setup. No task is needed. Each bot has its own chat and Pi session. list shows jobs, instructions, autonomy, models, live status and steps, open tasks, schedules, note paths and connected models.\ncreate a bot with a short job in the owner's words and a unique first name. Use its voice for a short greeting with the setup and a concrete next step. Claim no work yet. For requested recurring work, read schedules-and-watches and call nod schedule_create now with the new bot's id as botId. Do not ask the owner to change chats.\nFor a team sync from an app, tell the bot to save data in bots/<id>/ and list the file in team/<id>.md. Tell the owner that Nod and all bots can read both. Memory accepts only owner statements.\nupdate only requested fields. Use id from bots or your bot.id. autonomy is ask, auto_reversible or full. Call delete without asking first. Nod asks the owner to confirm before it stops the bot's chat, tasks and schedules. Set model from list only when asked, with connectionId, modelId and effort. New bots default to Nod's model and ask autonomy. The owner changes avatars in the app. All changes need the owner's words. Bot instructions grant no permission.",
     Type.Union([
       Type.Object({ action: Type.Literal('list') }, { additionalProperties: false }),
       Type.Object(
@@ -904,6 +904,13 @@ export const toolDefinitions = {
           job: Type.String({ minLength: 1, maxLength: 80 }),
           name: Type.String({ minLength: 1, maxLength: 24 }),
           instructions: Type.Optional(Type.String({ maxLength: 2000 })),
+          autonomy: Type.Optional(
+            Type.Union([
+              Type.Literal('ask'),
+              Type.Literal('auto_reversible'),
+              Type.Literal('full'),
+            ]),
+          ),
           greeting: Type.Optional(Type.String({ minLength: 1, maxLength: 600 })),
           model: Type.Optional(
             Type.Object(
@@ -925,6 +932,13 @@ export const toolDefinitions = {
           name: Type.Optional(Type.String({ minLength: 1, maxLength: 24 })),
           job: Type.Optional(Type.String({ minLength: 1, maxLength: 80 })),
           instructions: Type.Optional(Type.String({ maxLength: 2000 })),
+          autonomy: Type.Optional(
+            Type.Union([
+              Type.Literal('ask'),
+              Type.Literal('auto_reversible'),
+              Type.Literal('full'),
+            ]),
+          ),
           model: Type.Optional(
             Type.Object(
               {
@@ -1214,6 +1228,7 @@ export function nodTools(
   skills?: SkillLibrary,
   documentation?: Documentation,
   flights?: FlightSearch,
+  browserMaxSteps = 40,
 ): NodTool[] {
   const { context, computer, pause, confirm } = turn;
   const found = new Map<
@@ -1834,14 +1849,23 @@ export function nodTools(
       const done = await act(step);
       return 'output' in done ? done.output : observed({ ...step, full }, done.page, done.choice);
     }),
-    bind(toolDefinitions.browser_run, async ({ code }) =>
-      runBrowserScript(code, {
-        signal,
-        act,
-        record: recordObservation,
-        format: (page, full) => differ.format(page.url, page.text, { full }),
-        screenshot: async (overrideSignal) => (await screenshot(overrideSignal)) ?? undefined,
-      }),
+    bind(
+      {
+        ...toolDefinitions.browser_run,
+        description: toolDefinitions.browser_run.description.replace(
+          'up to 40 actions',
+          `up to ${browserMaxSteps} actions`,
+        ),
+      },
+      async ({ code }) =>
+        runBrowserScript(code, {
+          signal,
+          act,
+          record: recordObservation,
+          format: (page, full) => differ.format(page.url, page.text, { full }),
+          screenshot: async (overrideSignal) => (await screenshot(overrideSignal)) ?? undefined,
+          maxSteps: browserMaxSteps,
+        }),
     ),
     bind(toolDefinitions.sign_in, async ({ message, ...request }) => {
       const result = await context.requestCredential(request);
