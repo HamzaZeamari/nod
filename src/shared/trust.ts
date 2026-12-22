@@ -11,7 +11,8 @@ export type TrustBecause =
   | { kind: 'message'; text: string; whole?: true }
   | { kind: 'schedule' | 'standing' | 'rule'; text: string }
   | { kind: 'approved' }
-  | { kind: 'scheduleApproval' };
+  | { kind: 'scheduleApproval' }
+  | { kind: 'autonomy' };
 
 export const askReasons = [
   'unrequested',
@@ -88,6 +89,7 @@ export function actionText(action: Pick<TrustAction, 'label' | 'target'>) {
 
 export function becauseText(reason: TrustBecause) {
   if (reason.kind === 'approved') return 'You approved it';
+  if (reason.kind === 'autonomy') return "This bot's autonomy setting allowed it";
   if (reason.kind === 'scheduleApproval') return 'You approved this schedule';
   if (reason.kind === 'message' && reason.whole) return 'You asked for it';
   const quote = `“${reason.text}”`;

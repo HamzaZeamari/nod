@@ -4063,12 +4063,12 @@ test('a subagent returns partial findings when capped at its step limit', async 
               return;
             }
             const browser = input.tools.find((tool) => tool.name === 'browser')!;
-            for (let step = 1; step <= 6; step++) {
+            for (let step = 1; step <= 15; step++) {
               await browser.execute({ action: 'open', url: `https://example.com/step-${step}` });
               assert.equal(input.shouldStop([{ name: 'browser' }]), false);
               assert.equal(
                 (await input.nextMessages?.({ ending: false }))?.length,
-                step === 6 ? 1 : 0,
+                step === 15 ? 1 : 0,
               );
             }
             await assert.rejects(
@@ -4078,7 +4078,7 @@ test('a subagent returns partial findings when capped at its step limit', async 
               /No tool steps are left/,
             );
             await assert.rejects(
-              browser.execute({ action: 'open', url: 'https://example.com/step-7' }),
+              browser.execute({ action: 'open', url: 'https://example.com/step-16' }),
               /No tool steps are left/,
             );
             assert.equal(input.shouldStop([{ name: 'browser', error: 'spent' }]), true);
@@ -4099,7 +4099,7 @@ test('a subagent returns partial findings when capped at its step limit', async 
   const result = await runtime.runTurn({ ...context(directory), turnId: randomUUID() });
   assert.equal(result.status, 'succeeded');
   assert.match(delegated, /Partial findings before stopping/);
-  assert.match(delegated, /Synthetic finding from https:\/\/example\.com\/step-6/);
+  assert.match(delegated, /Synthetic finding from https:\/\/example\.com\/step-15/);
 });
 
 test('runtime shutdown drains tasks and releases every capability after adapter failures', async (t) => {

@@ -6,7 +6,7 @@ import {
   type BrowserObservation,
 } from '../ports/computer.ts';
 
-const maxSteps = 20;
+const defaultMaxSteps = 40;
 const scriptTimeoutMs = 60_000;
 const maxOutputChars = 40_000;
 const maxConsoleLogs = 100;
@@ -30,6 +30,7 @@ export interface BrowserRunHandlers {
   ): void;
   format(page: BrowserObservation, full?: boolean): string;
   screenshot(signal?: AbortSignal): Promise<Buffer | undefined>;
+  maxSteps?: number;
 }
 
 interface ApprovalPause {
@@ -522,6 +523,7 @@ export async function runBrowserScript(
 ): Promise<unknown> {
   if (!code.trim()) throw new Error('Provide JavaScript code to run.');
   handlers.signal.throwIfAborted();
+  const maxSteps = handlers.maxSteps ?? defaultMaxSteps;
 
   const controller = new AbortController();
   const onOuterAbort = () => controller.abort(handlers.signal.reason);

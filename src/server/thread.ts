@@ -1,4 +1,5 @@
 import { resolveMentions } from '../shared/bot-mentions.ts';
+import { parseBotAutonomy } from '../shared/bots.ts';
 import type { BotMention } from '../shared/contracts.ts';
 
 import {
@@ -2469,8 +2470,16 @@ async function loadTurnContext(turn: any, dependencies: ThreadDependencies) {
       turn.background ? { turnId: turn.id, sessionId: turn.session_id } : undefined,
       turn.bot_id ?? null,
     ),
-    pool.query<{ id: string; uid: number; name: string; job: string; instructions: string }>(
-      'SELECT id,uid,name,job,instructions FROM bots WHERE owner_id=$1 AND archived_at IS NULL ORDER BY created_at,id',
+    pool.query<{
+      id: string;
+      uid: number;
+      name: string;
+      job: string;
+      instructions: string;
+      autonomy: string;
+    }>(
+      `SELECT id,uid,name,job,instructions,COALESCE(to_jsonb(bots)->>'autonomy','ask') AS autonomy
+       FROM bots WHERE owner_id=$1 AND archived_at IS NULL ORDER BY created_at,id`,
       [ownerId],
     ),
     pool.query<{ title: string; status: string; createdAt: Date }>(
@@ -2553,7 +2562,7 @@ async function loadTurnContext(turn: any, dependencies: ThreadDependencies) {
           : { chromeBrowserOff: true }
         : {}),
       ...(mcpServers?.length ? { mcpServers } : {}),
-      ...(bot ? { bot } : {}),
+      ...(bot ? { bot: { ...bot, autonomy: parseBotAutonomy(bot.autonomy) } } : {}),
       mentions: source.mentions.flatMap((pin) =>
         team.rows
           .filter((b) => b.id === pin.botId)

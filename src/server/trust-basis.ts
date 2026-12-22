@@ -7,7 +7,8 @@ export type TrustBasis =
   | { kind: 'message'; messageId: string; quote: string }
   | { kind: 'schedule' | 'standing' | 'rule'; quote: string; messageId?: string }
   | { kind: 'scheduleApproval'; approvalId: string }
-  | { kind: 'approved' };
+  | { kind: 'approved' }
+  | { kind: 'autonomy' };
 
 export interface TrustWords {
   userMessages?: Array<{
@@ -258,6 +259,7 @@ export function becauseOf(
 ): TrustBecause | undefined {
   if (!basis || basis.kind === 'read') return undefined;
   if (basis.kind === 'approved') return { kind: 'approved' };
+  if (basis.kind === 'autonomy') return { kind: 'autonomy' };
   if (basis.kind === 'scheduleApproval') return { kind: 'scheduleApproval' };
   if ((basis.kind === 'message' || (basis.kind === 'schedule' && basis.messageId)) && !said)
     return undefined;

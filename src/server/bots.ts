@@ -10,6 +10,8 @@ import {
   botName,
   botNameLimit,
   botOpenSources,
+  botAutonomySchema,
+  parseBotAutonomy,
   type BotOpenSource,
   type Bot,
   avatarUpload,
@@ -38,6 +40,7 @@ export const botChange = z
     instructions: z.string().trim().max(botInstructionsLimit).optional(),
     avatar: botAvatarSchema.optional(),
     model: modelSelectionInput.optional(),
+    autonomy: botAutonomySchema.optional(),
   })
   .strict();
 
@@ -48,6 +51,7 @@ export const botAction = z
     job: z.string().trim().max(botJobLimit).optional(),
     instructions: z.string().trim().max(botInstructionsLimit).optional(),
     model: modelSelectionInput.optional(),
+    autonomy: botAutonomySchema.optional(),
   })
   .strict();
 
@@ -58,6 +62,7 @@ export const botCreate = z
     instructions: z.string().trim().max(botInstructionsLimit).optional(),
     greeting: z.string().trim().min(1).max(botGreetingLimit).optional(),
     model: modelSelectionInput.optional(),
+    autonomy: botAutonomySchema.optional(),
   })
   .strict();
 
@@ -127,6 +132,7 @@ export function createBots(options: {
       instructions: string;
       avatar: string;
       model: ModelSelection;
+      autonomy: string;
       created_at: Date;
       status: string | null;
       question: string | null;
@@ -136,7 +142,7 @@ export function createBots(options: {
       latest_id: string | null;
       latest_at: Date | null;
     }>(
-      `SELECT b.id,b.name,b.job,b.instructions,b.avatar,b.model,b.created_at,t.status,q.text AS question,
+      `SELECT b.id,b.name,b.job,b.instructions,b.avatar,b.model,COALESCE(to_jsonb(b)->>'autonomy','ask') AS autonomy,b.created_at,t.status,q.text AS question,
          last.role AS last_role,last.text AS last_text,last.created_at AS last_at,latest.id AS latest_id,latest.created_at AS latest_at
        FROM bots b
        LEFT JOIN LATERAL (SELECT u.id,u.status FROM turns u WHERE u.owner_id=b.owner_id AND u.bot_id=b.id
@@ -164,6 +170,7 @@ export function createBots(options: {
         instructions: row.instructions,
         avatar: row.avatar,
         model: row.model,
+        autonomy: parseBotAutonomy(row.autonomy),
         createdAt: row.created_at.toISOString(),
         status,
         question: status === 'needs_you' && row.question ? line(row.question, 400) : null,
@@ -236,6 +243,7 @@ export function createBots(options: {
       greeting?: string;
       avatar?: string;
       model?: ModelSelection;
+      autonomy?: Bot['autonomy'];
     },
     source?: BotOpenSource | 'chat',
   ) {
@@ -256,8 +264,8 @@ export function createBots(options: {
     checkModel(model);
     const id = randomUUID();
     await client.query(
-      `INSERT INTO bots(id,owner_id,name,job,instructions,avatar,model,uid)
-       VALUES($1,$2,$3,$4,$5,$6,$7,(SELECT COALESCE(max(uid),99999)+1 FROM bots WHERE owner_id=$2))`,
+      `INSERT INTO bots(id,owner_id,name,job,instructions,avatar,model,autonomy,uid)
+       VALUES($1,$2,$3,$4,$5,$6,$7,$8,(SELECT COALESCE(max(uid),99999)+1 FROM bots WHERE owner_id=$2))`,
       [
         id,
         ownerId,
@@ -266,6 +274,7 @@ export function createBots(options: {
         profile.instructions ?? '',
         avatar,
         JSON.stringify(model),
+        profile.autonomy ?? 'ask',
       ],
     );
     const thread = await activeThread(client, ownerId);
@@ -303,7 +312,7 @@ export function createBots(options: {
     if (change.model) checkModel(change.model);
     await client.query(
       `UPDATE bots SET name=COALESCE($3,name),job=COALESCE($4,job),instructions=COALESCE($5,instructions),
-         avatar=COALESCE($6,avatar),model=COALESCE($7::jsonb,model),updated_at=now()
+         avatar=COALESCE($6,avatar),model=COALESCE($7::jsonb,model),autonomy=COALESCE($8,autonomy),updated_at=now()
        WHERE id=$1 AND owner_id=$2`,
       [
         id,
@@ -313,6 +322,7 @@ export function createBots(options: {
         change.instructions ?? null,
         change.avatar ?? null,
         change.model ? JSON.stringify(change.model) : null,
+        change.autonomy ?? null,
       ],
     );
   }
@@ -388,6 +398,7 @@ export function createBots(options: {
           name: z.string(),
           avatar: botAvatarSchema.optional(),
           model: modelSelectionInput.optional(),
+          autonomy: botAutonomySchema.optional(),
           source: z.enum(botOpenSources).optional(),
         })
         .strict()

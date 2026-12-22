@@ -53,7 +53,7 @@ Pi is the agent harness Nod runs on. It keeps the transcript, calls the model an
 
 Nod first tries independent reads in parallel. For separate, slow research or browser tasks, or when you ask for helpers, the parent can use `delegate`. It gives each helper a separate question. Each helper has its own browser tab and folder. The parent handles questions, sign-in, reactions and delivery.
 
-A helper has up to six tool steps and 45 seconds. After the sixth step, Nod asks for a report on the final model call. No more tools can run. If the helper reaches the limit without a report, the parent can still use partial findings.
+A helper has up to 15 tool steps by default, or `NOD_MAX_CHILD_STEPS`, and 45 seconds. After the last step, Nod asks for a report on the final model call. No more tools can run. If the helper reaches the limit without a report, the parent can still use partial findings.
 
 Owner replies and corrections steer unfinished work until the owner cancels or replaces it. Completed earlier requests are context, not a queue.
 
